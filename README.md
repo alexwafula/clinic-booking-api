@@ -23,27 +23,17 @@ The first release covers the four required operations and both bonuses: upcoming
 | Concurrency | PostgreSQL Read Committed, atomic writes, partial unique constraints, appointment row locks and an optional expected version. | A client that omits the version can overwrite an earlier valid edit. Variable durations would need different constraints. |
 | Delivery | Docker, GitHub Actions, existing Azure VM, Nginx and PostgreSQL; OpenAPI via drf-spectacular and Swagger UI. | Shared VM is a single point of failure; host networking reduces network isolation. |
 
-See [detailed decisions](docs/decisions.md) and [planned test matrix](docs/test-matrix.md).
+See [detailed decisions](docs/decisions.md), the [planned test matrix](docs/test-matrix.md) and the [editable Mermaid source](docs/diagrams/mermaid.md).
 
 ### How a request is handled
 
-```mermaid
-flowchart LR
-    Client["API client<br/>or Swagger UI"] -->|HTTPS| Nginx["Nginx<br/>Azure VM"]
-    Nginx -->|Local proxy| Clinic["Clinic API<br/>Django REST Framework"]
-    Clinic -->|Django ORM| DB[("Clinic database<br/>PostgreSQL 17")]
-```
+![The client connects to Nginx over HTTPS. Nginx proxies to the clinic API, which uses Django ORM to access PostgreSQL.](docs/diagrams/request-flow.png)
 
 Views and serializers handle HTTP and input validation. Services apply clinic rules and decide what changes together in one transaction. Django ORM reads and writes the clinic database. Availability, booking and rescheduling use the same scheduling rules.
 
 ### Data model
 
-```mermaid
-erDiagram
-    DOCTOR ||..o{ WORKING_PERIOD : "sets hours"
-    DOCTOR ||..o{ APPOINTMENT : "sees patient at"
-    PATIENT ||..o{ APPOINTMENT : books
-```
+![A doctor has working periods. Each appointment belongs to one doctor and one patient.](docs/diagrams/data-model.png)
 
 A doctor can have several working periods, including separate morning and afternoon periods. Each appointment belongs to one doctor and one patient. Availability is calculated from the working periods and active appointments.
 
@@ -60,16 +50,7 @@ Foreign keys protect referenced doctors and patients from deletion. Database che
 
 ### Lifecycle and scheduling
 
-```mermaid
-stateDiagram-v2
-    [*] --> BOOKED: Book an eligible slot
-    BOOKED --> BOOKED: Reschedule
-    BOOKED --> CANCELLED: Cancel before start
-    note right of CANCELLED
-        Keep the record and reason.
-        Release the slot on commit.
-    end note
-```
+![Booking sets the status to BOOKED. Rescheduling keeps that status. Cancellation before the start releases the slot and keeps the cancelled record.](docs/diagrams/appointment-lifecycle.png)
 
 - **Availability.** Generate half-hour slots for the requested Nairobi date. Each slot must fit completely within one working period. Exclude booked doctor slots and slots that start sooner than the booking lead time. A valid past date returns an empty list. The result can change before a patient books.
 - **Booking and rescheduling.** The default lead time is 60 minutes, inclusive. Use one reading of the clock for the operation after taking any required appointment lock. The database decides whether the slot is still available when the write happens.
@@ -128,14 +109,7 @@ Use HTTPS, environment-based secrets, least-privilege database credentials, non-
 
 The existing Ubuntu 24.04 Azure VM runs Nginx, PostgreSQL 17 and Krafthaus on port 5000. The clinic will use a dedicated database and role on the same PostgreSQL instance, plus its own Nginx hostname and TLS certificate. Production Compose will use Linux host networking so Gunicorn can reach the existing loopback-only PostgreSQL listener. Gunicorn will bind to an unused loopback port, with 8001 as the candidate. Docker and Compose still need to be installed on the VM. Local Compose will use a separate PostgreSQL container on a private network.
 
-```mermaid
-flowchart TD
-    PR["Pull request<br/>Ruff, migration checks and pytest"]
-    PR -->|Merge after required checks| Build["Protected main<br/>Build and publish image"]
-    Build --> Azure["Azure OIDC<br/>VM Run Command"]
-    Azure --> Update["Deploy by digest<br/>Migrate and restart clinic"]
-    Update --> Verify["Verify revision and readiness<br/>Smoke-test clinic and Krafthaus"]
-```
+![Pull request checks gate the merge to main. GitHub Actions builds an image, deploys it by digest through Azure OIDC and VM Run Command, and verifies clinic readiness and Krafthaus health.](docs/diagrams/deployment.png)
 
 1. Protect `main` with required checks. Deploy jobs run only for protected `main` through a protected environment that restricts deployments to that branch. Pull request jobs have no Azure deployment permissions.
 2. GitHub Actions uses short-lived OIDC credentials. The federated Azure identity is scoped to the target VM. Azure VM Run Command uses the VM agent, so the runner needs no inbound SSH route. Use one deployment at a time and allow active deployments to finish.
