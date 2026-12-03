@@ -1,8 +1,10 @@
 # Clinic Booking API
 
+The booking endpoint is ready to run locally. See [what’s implemented](#implementation-status) and [how to run it in WSL](#run-in-wsl).
+
 ## Section 1 — System design
 
-**Initial design frozen on 2 December 2026.** Implementation, test results and deployment verification are pending.
+**Initial design frozen on 2 December 2026.** This section describes the planned release.
 
 ### Problem and scope
 
@@ -24,6 +26,7 @@ The first release covers the four required operations and both bonuses: upcoming
 | Delivery | Docker, GitHub Actions, existing Azure VM, Nginx and PostgreSQL; OpenAPI via drf-spectacular and Swagger UI. | Shared VM is a single point of failure; host networking reduces network isolation. |
 
 See [detailed decisions](docs/decisions.md), the [planned test matrix](docs/test-matrix.md) and the [editable Mermaid source](docs/diagrams/mermaid.md).
+The [AI journal](AI_JOURNAL.md) records the design work for the final reflection.
 
 ### How a request is handled
 
@@ -123,6 +126,63 @@ References: [GitHub Actions OIDC in Azure](https://learn.microsoft.com/en-us/azu
 
 Start with one stateless application service and a relational database. Measure latency, throughput and errors before scaling. Additional application replicas can share PostgreSQL behind a load balancer; connection limits, indexing and backups must be reviewed as traffic grows. Future extensions include schedule exceptions, variable durations, authentication, audit history, idempotency keys and notifications (transactional outbox if needed). No cache, message broker or microservices are required for the initial workload.
 
-### Implementation and submission status
+## Implementation status
 
-Local run instructions, dependency versions, seed IDs, the public URL and CI/CD and test evidence will be added during implementation. The [AI journal](AI_JOURNAL.md) records the design work for the final reflection.
+The first slice sets up Django REST Framework and PostgreSQL 17, creates the doctor, working period, patient and appointment tables through migrations, and seeds five doctors and three synthetic patients with stable IDs.
+
+`POST /appointments` requires an explicit UTC offset, checks the doctor's Nairobi schedule and enforces the one-hour booking notice. A successful booking returns `201` with UTC timestamps. PostgreSQL prevents conflicting doctor and patient bookings, and the API returns `409` when either constraint is hit.
+
+On 3 December 2026, all 20 tests passed on Ubuntu 24.04 in WSL against PostgreSQL 17. The suite covers timestamp validation, the lead-time boundary, seed reruns and concurrent booking for both doctors and patients. Django checks, migration consistency and Ruff passed. A smoke test from Windows returned `201` for a booking and `409` for a repeat.
+
+Upcoming work includes availability, cancellation, rescheduling and upcoming patient appointments. Discovery, API docs, health checks and deployment are also planned.
+
+## Local development
+
+### Run in WSL
+
+Use Ubuntu 24.04 on WSL with Python 3.12. Install the system dependencies once inside Ubuntu.
+
+```bash
+sudo apt update
+sudo apt install python3-venv docker.io docker-compose-v2 postgresql-client curl
+sudo systemctl start docker
+```
+
+From the project folder in Ubuntu or the VS Code WSL terminal, create the Python environment in your Linux home directory and start the database.
+
+```bash
+python3 -m venv "$HOME/.venvs/clinic-booking-api"
+source "$HOME/.venvs/clinic-booking-api/bin/activate"
+python -m pip install -r requirements-dev.txt
+sudo docker compose up -d --wait db
+python manage.py migrate
+python manage.py seed_demo
+python manage.py runserver 127.0.0.1:8001
+```
+
+The API is reachable from Windows at `http://localhost:8001`. The Compose database uses PostgreSQL 17 on `127.0.0.1:55432` with the development defaults in `compose.yaml`. If your Ubuntu user already has Docker access, you can omit `sudo` from the Compose command. For a separate local PostgreSQL instance, set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD` in the shell.
+
+### Book a demo appointment
+
+The seed command prints the stable IDs for all five doctors and three demo patients. This request uses Dr. Acacia and Demo Patient A. Replace `YYYY-MM-DD` with a future weekday when 09:00 Nairobi time is at least one hour away.
+
+```bash
+curl -i http://127.0.0.1:8001/appointments \
+  -H 'Content-Type: application/json' \
+  -d '{"doctor_id":"00000000-0000-4000-8001-000000000001","patient_id":"00000000-0000-4000-8002-000000000001","starts_at":"YYYY-MM-DDT09:00:00+03:00"}'
+```
+
+A successful booking returns `201`. A repeat for the same doctor slot returns `409`. Running `seed_demo` again preserves the booking.
+
+### Check the booking slice
+
+Run these from the project folder with the Python environment active and PostgreSQL running.
+
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python -m pytest
+python -m ruff check .
+```
+
+The test runner creates a separate temporary PostgreSQL database. The local database role needs permission to create that test database, which the Compose defaults provide.
