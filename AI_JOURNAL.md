@@ -1,6 +1,6 @@
 # AI usage journal
 
-Started 2 December 2026. This is a retrospective record of the design conversation, not a verbatim prompt transcript. Implementation and verification are pending. Preserve exact prompts and observed outcomes for later entries where available.
+Started 2 December 2026. Entries 001–019 retrospectively summarize the design conversation. Later entries record implementation requests and observed results.
 
 | Entry | Activity | Contribution and outcome |
 |---|---|---|
@@ -24,10 +24,17 @@ Started 2 December 2026. This is a retrospective record of the design conversati
 | 018 | Final design approval | User accepted 22 recommendations and refinements, requested clean README. AI explained optional versioning, UUID limitations and host networking, then drafted initial design files. |
 | 019 | Pre-implementation design critique (2 December 2026) | The user asked for another review. The initial draft required timezone-aware input, transaction tests and a secure deploy route, but left how to enforce them incomplete. AI checked official DRF, pytest-django and Microsoft documentation and proposed a strict shared datetime field, separate concurrency and rollback tests, and Azure OIDC with VM Run Command. The user approved the refinements and added a timed thread barrier and shared VM safeguards. The design was amended and frozen. Application behavior and Azure deployment feasibility remain unverified. |
 
+## Entry 020 — Appointment workflow implementation (4 December 2026)
+
+The user supplied the implementation checklist, including the instruction “Verify rollback when target slot is occupied.” The user requested version checks, concurrent modification tests and documentation alongside the four remaining endpoints.
+
+AI implemented date-based availability, cancellation, rescheduling and the upcoming appointments bonus using the existing models. It reused the booking timestamp validator and PostgreSQL conflict handling for rescheduling. Cancellation and rescheduling lock the appointment before checking its state and version. The rollback tests reread both rows after a conflict and verify that the original start, status and version are preserved.
+
+Verification on Ubuntu 24.04 in WSL with PostgreSQL 17 passed all 79 tests, including the original 20. The concurrency tests covered competing cancellations, cancellation racing a reschedule and booking racing a reschedule. Django and Ruff passed and Django detected no migration changes. In a Windows HTTP smoke test, the synthetic booking appeared in the upcoming list, a reschedule advanced its version, a stale cancellation returned `409`, and a valid cancellation removed it from the list and released its slot.
+
 ## Reflection evidence still needed
 
-- Record AI use during implementation, deployment and reflection, not only design.
-- Preserve an actual prompt and verified improvement (candidate: concurrency design critique).
+- Record AI use during deployment and reflection.
 - Record a genuine wrong or incomplete AI output, how it was detected and corrected. No verified example selected yet; differing valid HTTP conventions are not an error.
 - Identify two genuinely independent decisions with the user's own reasoning. User-led decisions informed by AI should not be described as entirely AI-free.
 - Record test results, commits and deployment evidence as they occur.
