@@ -19,6 +19,10 @@ def on_half_hour(value: time) -> bool:
     return value.minute in (0, 30) and value.second == 0 and value.microsecond == 0
 
 
+def has_booking_notice(starts_at: datetime, checked_at: datetime) -> bool:
+    return starts_at - checked_at >= timedelta(minutes=settings.BOOKING_LEAD_MINUTES)
+
+
 def validate_bookable_slot(doctor: Doctor, starts_at: datetime, now: datetime) -> None:
     try:
         local_start = starts_at.astimezone(CLINIC_TIME_ZONE)
@@ -31,8 +35,8 @@ def validate_bookable_slot(doctor: Doctor, starts_at: datetime, now: datetime) -
         raise BookingError("OFF_GRID", "Choose a start on the clinic's half-hour grid.")
     if starts_at < now:
         raise BookingError("SLOT_IN_PAST", "Choose a slot that has not started.")
-    lead_time = settings.BOOKING_LEAD_MINUTES
-    if starts_at - now < timedelta(minutes=lead_time):
+    if not has_booking_notice(starts_at, now):
+        lead_time = settings.BOOKING_LEAD_MINUTES
         raise BookingError(
             "INSUFFICIENT_NOTICE", f"Book at least {lead_time} minutes before the start."
         )
