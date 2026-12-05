@@ -42,6 +42,8 @@ The first GitHub run caught an executable-file mismatch that WSL did not expose.
 
 AI verified that the Azure VM agent was ready and configured a managed identity federated to the main-only GitHub production environment. GitHub rejected branch protection on the private repository under the current plan. The identity was restricted to VM reads for OIDC verification. The automatic release requires branch protection, and the Azure operator can test Run Command separately.
 
+GitHub's first OIDC attempt failed because the issued subject included the immutable owner and repository IDs. AI checked the runner log against GitHub repository metadata, corrected the Entra credential and verified the rerun. The user then chose public visibility, which the assessment allows. AI audited the tracked history and Actions logs before making the repository public and requiring a passing PostgreSQL check and a pull request on `main`.
+
 ## Reflection evidence still needed
 
 - Record AI use during deployment and reflection.

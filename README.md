@@ -144,7 +144,7 @@ The local Swagger UI is at [http://localhost:8001/docs](http://localhost:8001/do
 
 On 5 December 2026, all 88 tests passed against PostgreSQL in WSL. The expanded suite checks the OpenAPI contract, database readiness and cancellation rollback after a write. The competing booking and edit tests continue to use independent PostgreSQL connections.
 
-GitHub Actions checks pull requests against PostgreSQL 17 and smoke-tests the Docker image. Discovery endpoints and the public HTTPS deployment are planned next.
+GitHub Actions checks pull requests against PostgreSQL 17 and smoke-tests the Docker image. The PostgreSQL check is required on `main`. Discovery endpoints and the public HTTPS deployment are planned next.
 
 ## Local development
 
@@ -236,4 +236,4 @@ From a second WSL terminal, run `bash scripts/check-release.sh http://127.0.0.1:
 
 ### Azure deployment workflow
 
-The [Clinic Azure delivery workflow](.github/workflows/deploy.yml) supports a manual OIDC preflight on `main`. Azure operators can use Action Run Command to check the VM prerequisites separately. Automatic deployment requires branch protection and a ready VM. The [deployment guide](docs/deployment.md) lists the current prerequisites and release checks.
+The [Clinic Azure delivery workflow](.github/workflows/deploy.yml) supports a manual OIDC and Run Command preflight on protected `main`. Automatic deployment requires a ready VM and an explicit enable flag. The [deployment guide](docs/deployment.md) lists the current prerequisites and release checks.
