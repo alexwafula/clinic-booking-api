@@ -44,6 +44,14 @@ AI verified that the Azure VM agent was ready and configured a managed identity 
 
 GitHub's first OIDC attempt failed because the issued subject included the immutable owner and repository IDs. AI checked the runner log against GitHub repository metadata, corrected the Entra credential and verified the rerun. The user then chose public visibility, which the assessment allows. AI audited the tracked history and Actions logs before making the repository public and requiring a passing PostgreSQL check and a pull request on `main`.
 
+## Entry 022 — Public HTTPS and release verification (5 December 2026)
+
+The user asked for the public deployment, automatic releases, read-only doctor and patient discovery, and rollback after a failed public HTTPS check. They required preserving Krafthaus DNS.
+
+AI added discovery to Swagger and kept the previous Clinic container until public verification completes. The 90-test suite passed locally. GitHub CI reproduced a failed HTTPS probe and verified that rollback restored the exact prior container ID.
+
+The first Nginx configuration hit the server-name hash limit for the existing Azure hostname. AI scoped an anchored name match to the Clinic site and checked the HTTP challenge before issuing the certificate. The first protected-main release passed OIDC, image pull, public readiness, Swagger, discovery and Krafthaus checks. The Clinic image stayed private and the VM used an encrypted job credential for its pull.
+
 ## Reflection evidence still needed
 
 - Record AI use during deployment and reflection.

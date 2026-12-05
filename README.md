@@ -2,6 +2,8 @@
 
 The four core appointment operations and both bonuses are ready to run locally. See [what’s implemented](#implementation-status) and [how to run it in WSL](#run-in-wsl).
 
+[Public Swagger UI](https://krafthaus-xhx54fiejsq7c.southafricanorth.cloudapp.azure.com/docs) · [OpenAPI schema](https://krafthaus-xhx54fiejsq7c.southafricanorth.cloudapp.azure.com/schema) · [Release readiness](https://krafthaus-xhx54fiejsq7c.southafricanorth.cloudapp.azure.com/health/ready)
+
 ## Section 1 — System design
 
 **Initial design frozen on 2 December 2026.** This section describes the planned release.
