@@ -65,9 +65,7 @@ for attempt in {1..12}; do
     if curl --fail --silent --max-time 5 http://127.0.0.1:8001/health/ready |
         python3 -c 'import json, sys; data = json.load(sys.stdin); sys.exit(data.get("revision") != sys.argv[1] or data.get("status") != "ok")' "$revision" 2>/dev/null; then
         trap - EXIT
-        if [[ $saved == yes ]]; then
-            docker rm "$previous" >/dev/null
-        fi
+        # Keep the prior container until the public HTTPS checks pass.
         echo "CLINIC_DEPLOYED $revision"
         exit 0
     fi

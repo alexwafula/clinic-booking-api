@@ -1,7 +1,9 @@
 from datetime import time
+from io import StringIO
 from unittest.mock import patch
 
 import pytest
+from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import OperationalError
 from rest_framework.test import APIClient
@@ -36,7 +38,9 @@ def test_openapi_describes_the_public_booking_workflow():
         "/appointments",
         "/appointments/{appointment_id}/cancel",
         "/appointments/{appointment_id}/reschedule",
+        "/doctors",
         "/doctors/{doctor_id}/availability",
+        "/patients",
         "/patients/{patient_id}/appointments",
         "/health/live",
         "/health/ready",
@@ -46,6 +50,26 @@ def test_openapi_describes_the_public_booking_workflow():
     docs = client.get("/docs")
     assert docs.status_code == 200
     assert b"swagger-ui-bundle.js" in docs.content
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("path", "count", "first_name", "first_id"),
+    [
+        ("/doctors", 5, "Dr. Acacia", "00000000-0000-4000-8001-000000000001"),
+        ("/patients", 3, "Demo Patient A", "00000000-0000-4000-8002-000000000001"),
+    ],
+)
+def test_demo_discovery_is_read_only(path, count, first_name, first_id):
+    call_command("seed_demo", stdout=StringIO())
+    client = APIClient()
+    response = client.get(path)
+    assert response.status_code == 200
+    rows = response.json()
+    assert len(rows) == count
+    assert rows[0] == {"id": first_id, "name": first_name}
+    assert all(set(row) == {"id", "name"} for row in rows)
+    assert client.post(path, {"name": "Demo"}, format="json").status_code == 405
 
 
 @pytest.mark.django_db

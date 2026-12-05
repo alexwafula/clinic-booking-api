@@ -116,6 +116,7 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Deploy the reviewed image digest
+        id: release
         run: |
           result=$(az vm run-command invoke --resource-group "$AZURE_VM_RESOURCE_GROUP" \
             --name "$AZURE_VM_NAME" --command-id RunShellScript --scripts @scripts/azure-deploy.sh \
@@ -125,6 +126,25 @@ jobs:
           printf '%s\n' "$result"
           grep -Fxq "CLINIC_DEPLOYED $REVISION" <<< "$result"
       - name: Verify the public API revision, Swagger, and Krafthaus
+        id: public_checks
         run: |
           bash scripts/check-release.sh "$CLINIC_PUBLIC_URL" "$REVISION"
           curl --fail --silent --show-error --location --max-time 10 "$KRAFTHAUS_HEALTH_URL" >/dev/null
+      - name: Finalize the release or restore the previous container
+        if: always() && !cancelled() && steps.release.outcome == 'success'
+        env:
+          PUBLIC_RESULT: ${{ steps.public_checks.outcome }}
+        run: |
+          decision=rollback
+          marker=CLINIC_RELEASE_ROLLED_BACK
+          if [[ "$PUBLIC_RESULT" == success ]]; then
+            decision=commit
+            marker=CLINIC_RELEASE_COMMITTED
+          fi
+          result=$(az vm run-command invoke --resource-group "$AZURE_VM_RESOURCE_GROUP" \
+            --name "$AZURE_VM_NAME" --command-id RunShellScript \
+            --scripts @scripts/azure-release-result.sh \
+            --parameters "decision=$decision" "revision=$REVISION" \
+            --query 'value[].message' --output tsv)
+          printf '%s\n' "$result"
+          grep -Fxq "$marker $REVISION" <<< "$result"

@@ -65,6 +65,20 @@ jobs:
                 --env POSTGRES_USER --env POSTGRES_PASSWORD --env DJANGO_SECRET_KEY)
           docker run --rm "${args[@]}" "$image" python manage.py migrate --noinput
           docker run --rm "${args[@]}" "$image" python manage.py seed_demo
-          docker run -d --name clinic-ci "${args[@]}" "$image"
-          trap 'docker logs clinic-ci; docker rm -f clinic-ci >/dev/null' EXIT
+          trap 'docker logs clinic-booking-api 2>/dev/null || true; docker rm -f clinic-booking-api clinic-booking-api-previous >/dev/null 2>&1 || true' EXIT
+          previous_rev=0000000000000000000000000000000000000000
+          docker build --build-arg "VCS_REF=$previous_rev" -t clinic-api:previous .
+          previous_id=$(docker run -d --name clinic-booking-api "${args[@]}" clinic-api:previous)
+          bash scripts/check-release.sh http://127.0.0.1:8001 "$previous_rev"
+          docker stop clinic-booking-api
+          docker rename clinic-booking-api clinic-booking-api-previous
+          docker run -d --name clinic-booking-api "${args[@]}" "$image"
           bash scripts/check-release.sh http://127.0.0.1:8001 "$GITHUB_SHA"
+          # Direct Gunicorn speaks HTTP, so this simulates a broken public TLS route.
+          if curl --fail --silent --max-time 5 https://127.0.0.1:8001/health/ready; then
+            echo 'Expected the simulated HTTPS probe to fail.' >&2
+            exit 1
+          fi
+          bash scripts/azure-release-result.sh rollback "$GITHUB_SHA"
+          test "$(docker inspect --format '{{.Id}}' clinic-booking-api)" = "$previous_id"
+          bash scripts/check-release.sh http://127.0.0.1:8001 "$previous_rev"
