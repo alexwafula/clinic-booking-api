@@ -6,19 +6,19 @@ The GitHub `clinic-production` environment permits deployments from protected `m
 
 Run **Clinic Azure delivery** manually on `main` to verify GitHub OIDC, VM reads and Action Run Command. The preflight checks Docker, the Clinic environment file, the loopback port and reachability to GHCR. A 401 from the registry confirms network reachability.
 
-On 5 December 2026, the operator preflight succeeded. Port 8001 was free and the VM reached GHCR. Docker and the Clinic environment file still need to be provisioned.
+Automatic deployment is enabled with `CLINIC_DEPLOY_ENABLED=true`. After a merge passes CI on protected `main`, GitHub Actions publishes the image to GHCR and deploys it by digest. On 5 December 2026, a normal merge deployed revision `e164257` and passed the public HTTPS and Krafthaus checks. [Verified deployment run](https://github.com/alexwafula/clinic-booking-api/actions/runs/47501974465)
 
-Successful `main` CI builds and publishes the image to GHCR. Automatic deployment requires a protected `main` and the repository variable `CLINIC_DEPLOY_ENABLED=true`. Complete the VM and HTTPS setup before enabling it. Run Command executes with elevated privileges on the shared VM.
+Run Command executes with elevated privileges on the shared VM.
 
-## VM and HTTPS setup
+## Deployed VM and HTTPS configuration
 
 Clinic serves its separate Nginx site on the VM’s existing Azure hostname, `krafthaus-xhx54fiejsq7c.southafricanorth.cloudapp.azure.com`. Its Let's Encrypt certificate uses the Clinic webroot for HTTP validation and renewal.
 
-- Install Docker Engine on the VM. Use the existing PostgreSQL service on `127.0.0.1:5432` with a dedicated `clinic` database and a dedicated `clinic` login that can migrate that database.
-- Create the root-owned `/etc/clinic-booking-api/clinic.env` with mode `0600`. Set `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` and `POSTGRES_PASSWORD` for Clinic. Keep the file on the VM.
-- Generate a root-owned registry transport key and certificate in `/etc/clinic-booking-api`. Set `CLINIC_REGISTRY_CERTIFICATE` to the base64-encoded public certificate in the GitHub environment. The deploy job encrypts its temporary package-read token with that certificate and sends the envelope through Run Command. The VM decrypts it and pulls the image using a temporary Docker login.
-- Configure a Clinic hostname, TLS and its own Nginx route to `http://127.0.0.1:8001`. Set the upstream `Host` and overwrite `X-Forwarded-Proto` with the Nginx request scheme. The container listens on loopback with Linux host networking.
-- Set `CLINIC_PUBLIC_URL` and `KRAFTHAUS_HEALTH_URL` in `clinic-production`. Both must be HTTPS URLs. Use a Krafthaus URL that confirms the web service responds without writing data.
+- Docker Engine runs the Clinic container. PostgreSQL listens on `127.0.0.1:5432` and has a dedicated `clinic` database and login for migrations and runtime access.
+- The root-owned `/etc/clinic-booking-api/clinic.env` uses mode `0600` and holds `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` and `POSTGRES_PASSWORD` on the VM.
+- The VM holds the root-owned registry transport key and certificate in `/etc/clinic-booking-api`. The GitHub environment holds the base64-encoded public certificate in `CLINIC_REGISTRY_CERTIFICATE`. The deploy job encrypts its temporary package-read token with that certificate and sends the envelope through Run Command. The VM decrypts it and pulls the image using a temporary Docker login.
+- Clinic’s Nginx site proxies to `http://127.0.0.1:8001`, passes the upstream `Host` and sets `X-Forwarded-Proto` to the request scheme. The container listens on loopback with Linux host networking.
+- The `clinic-production` environment sets `CLINIC_PUBLIC_URL` and `KRAFTHAUS_HEALTH_URL` to the public HTTPS endpoints checked on each release.
 
 ## Release and recovery
 
