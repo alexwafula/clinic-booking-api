@@ -38,6 +38,8 @@ The user scoped this session to tests, Swagger, Docker, GitHub Actions and Azure
 
 The expanded suite passed all 88 cases locally against PostgreSQL. An injected failure after saving a cancellation verified that PostgreSQL rolled back its status, reason and version. Schema validation, Django, migration consistency and Ruff also passed. The first local test run found the WSL database service was down. Starting the local Compose service resolved the connection errors.
 
+The first GitHub run caught an executable-file mismatch that WSL did not expose. `manage.py` had a shebang, but Git stored it without the executable bit. The fix records the executable mode in Git, keeping Ruff's Linux check active.
+
 AI verified that the Azure VM agent was ready and configured a managed identity federated to the main-only GitHub production environment. Its role assignment grants VM read and Action Run Command on the target VM. The manual preflight verifies that path independently of automatic releases.
 
 ## Reflection evidence still needed
