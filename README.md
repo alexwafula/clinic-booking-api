@@ -236,4 +236,4 @@ From a second WSL terminal, run `bash scripts/check-release.sh http://127.0.0.1:
 
 ### Azure deployment workflow
 
-The [Clinic Azure delivery workflow](.github/workflows/deploy.yml) supports a manual preflight on `main`. Preflight signs in with GitHub OIDC and uses Action Run Command to report Docker, the Clinic environment file, the listener port and GHCR connectivity. Keep automatic deployment disabled until the shared VM is ready. The [deployment guide](docs/deployment.md) lists the VM prerequisites and release checks.
+The [Clinic Azure delivery workflow](.github/workflows/deploy.yml) supports a manual OIDC preflight on `main`. Azure operators can use Action Run Command to check the VM prerequisites separately. Automatic deployment requires branch protection and a ready VM. The [deployment guide](docs/deployment.md) lists the current prerequisites and release checks.

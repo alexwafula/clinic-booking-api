@@ -1,12 +1,14 @@
 # Clinic deployment on Azure
 
-The GitHub `clinic-production` environment permits deployments from `main`. It holds the client, tenant and subscription IDs for the `clinic-booking-github` managed identity, plus the VM name and resource group. Microsoft Entra trusts the GitHub OIDC subject for this repository and environment. The custom role assignment is scoped to the target VM and grants VM read and Action Run Command access. Run Command executes with elevated privileges on the shared VM.
+The GitHub `clinic-production` environment permits deployments from `main`. It holds the client, tenant and subscription IDs for the `clinic-booking-github` managed identity, plus the VM name and resource group. Microsoft Entra trusts the GitHub OIDC subject for this repository and environment. The custom role assignment is scoped to the target VM and currently grants VM read access.
 
 ## Preflight in GitHub Actions
 
-Run **Clinic Azure delivery** manually on `main`. It signs in with OIDC and uses the Azure VM agent to report Docker availability, the Clinic environment file, the loopback port and reachability to GHCR. A 401 from the registry confirms network reachability.
+Run **Clinic Azure delivery** manually on `main` to verify that GitHub can sign in with OIDC and read the target VM. From an authorized Azure operator session, run `scripts/azure-preflight.sh` via Action Run Command to check Docker, the Clinic environment file, the loopback port and reachability to GHCR. A 401 from the registry confirms network reachability.
 
-Automatic release runs after **Clinic CI** passes for a push to `main` when the repository variable `CLINIC_DEPLOY_ENABLED` is `true`. Complete the VM and HTTPS setup before enabling it.
+On 5 December 2026, the operator preflight succeeded. Port 8001 was free and the VM reached GHCR. Docker and the Clinic environment file still need to be provisioned.
+
+Successful `main` CI builds and publishes the image to GHCR. Automatic deployment requires a protected `main` and the repository variable `CLINIC_DEPLOY_ENABLED=true`. GitHub returned HTTP 403 when required checks were configured on this private repository. The current plan needs GitHub Pro for this protection. Once `main` is protected, add `Microsoft.Compute/virtualMachines/runCommand/action` to the existing VM-scoped identity role and complete the VM and HTTPS setup before enabling deployment. Run Command executes with elevated privileges on the shared VM.
 
 ## VM and HTTPS setup
 

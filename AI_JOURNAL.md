@@ -40,7 +40,7 @@ The expanded suite passed all 88 cases locally against PostgreSQL. An injected f
 
 The first GitHub run caught an executable-file mismatch that WSL did not expose. `manage.py` had a shebang, but Git stored it without the executable bit. The fix records the executable mode in Git, keeping Ruff's Linux check active.
 
-AI verified that the Azure VM agent was ready and configured a managed identity federated to the main-only GitHub production environment. Its role assignment grants VM read and Action Run Command on the target VM. The manual preflight verifies that path independently of automatic releases.
+AI verified that the Azure VM agent was ready and configured a managed identity federated to the main-only GitHub production environment. GitHub rejected branch protection on the private repository under the current plan. The identity was restricted to VM reads for OIDC verification. The automatic release requires branch protection, and the Azure operator can test Run Command separately.
 
 ## Reflection evidence still needed
 
