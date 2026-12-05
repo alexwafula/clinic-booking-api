@@ -1,6 +1,6 @@
 # Clinic Booking API
 
-The four core appointment operations and both bonuses are ready to run locally. See [what’s implemented](#implementation-status) and [how to run it in WSL](#run-in-wsl).
+The four core appointment operations and both bonuses are deployed on Azure and available over HTTPS. See [what’s implemented](#implementation-status) and [how to run it in WSL](#run-in-wsl).
 
 [Public Swagger UI](https://krafthaus-xhx54fiejsq7c.southafricanorth.cloudapp.azure.com/docs) · [OpenAPI schema](https://krafthaus-xhx54fiejsq7c.southafricanorth.cloudapp.azure.com/schema) · [Release readiness](https://krafthaus-xhx54fiejsq7c.southafricanorth.cloudapp.azure.com/health/ready)
 
@@ -112,17 +112,17 @@ Use pytest and real PostgreSQL. Concurrency tests use `pytest.mark.django_db(tra
 
 Use HTTPS, environment-based secrets, least-privilege database credentials, non-root container execution, DEBUG disabled and sanitized errors/logs. UUIDs reduce predictable enumeration but do not authorize access. The public demo contains synthetic data only and does not establish patient ownership; do not use it for real healthcare data. Production would require authentication, authorization, audit controls and a privacy/security review. Log request IDs, status and duration without request bodies or patient data. Liveness checks process health; readiness checks database connectivity.
 
-### Deployment and CI/CD plan
+### Deployment and CI/CD
 
-The existing Ubuntu 24.04 Azure VM runs Nginx, PostgreSQL 17 and Krafthaus on port 5000. The clinic will use a dedicated database and role on the same PostgreSQL instance, plus its own Nginx hostname and TLS certificate. The Clinic container uses Linux host networking so Gunicorn can reach the existing loopback-only PostgreSQL listener. Gunicorn binds to port 8001 on loopback. Local Compose runs a separate PostgreSQL container.
+The Ubuntu 24.04 Azure VM runs Nginx, PostgreSQL 17 and Krafthaus on port 5000. Clinic uses a dedicated database and role on the same PostgreSQL instance, with its own Nginx site and TLS certificate on the VM’s existing Azure hostname. The Clinic container uses Linux host networking so Gunicorn can reach the existing loopback-only PostgreSQL listener. Gunicorn binds to port 8001 on loopback. Local Compose runs a separate PostgreSQL container.
 
 ![Pull request checks gate the merge to main. GitHub Actions builds an image, deploys it by digest through Azure OIDC and VM Run Command, and verifies clinic readiness and Krafthaus health.](docs/diagrams/deployment.png)
 
-1. Protect `main` with required checks. Deploy jobs run only for protected `main` through a protected environment that restricts deployments to that branch. Pull request jobs have no Azure deployment permissions.
-2. GitHub Actions uses short-lived OIDC credentials. The federated Azure identity is scoped to the target VM. Azure VM Run Command uses the VM agent, so the runner needs no inbound SSH route. Use one deployment at a time and allow active deployments to finish.
-3. Deploy the exact published image digest. Apply clinic migrations and restart only the clinic container. Check the public readiness endpoint, confirm the running revision matches the image built for the merge, and smoke-test the clinic and Krafthaus.
+1. Protected `main` requires a pull request and a passing PostgreSQL CI check. After a merge passes CI on `main`, GitHub Actions publishes the image and deploys it through the `clinic-production` environment. Pull request jobs have no Azure deployment permissions.
+2. GitHub Actions uses short-lived OIDC credentials. The federated Azure identity is scoped to the target VM. Azure VM Run Command uses the VM agent, so the runner needs no inbound SSH route. Deployments run one at a time.
+3. The workflow deploys the published image digest, applies Clinic migrations and restarts the Clinic container. It verifies the running revision over public HTTPS and smoke-tests Clinic and Krafthaus.
 
-**Shared VM trade-off.** Run Command executes with elevated privileges by default. Scoping the identity to this VM limits which VM it can reach, but commands on that VM can still affect Krafthaus. Before adopting this route in practice, verify Azure permissions, VM agent status and outbound Azure connectivity. Confirm the clinic port, DNS, TLS and database access. Restrict administrative SSH while retaining a tested access route. Back up the clinic database before risky migrations. If deployment fails, restore a previous compatible image. Schema rollback has its own reviewed procedure.
+**Shared VM trade-off.** Run Command executes with elevated privileges on the shared VM, so commands there can also affect Krafthaus. The rollout verified Azure permissions, the VM agent, outbound connectivity, the Clinic port, DNS, TLS and database access. Back up the Clinic database before risky migrations. Release rollback restores the previous container. Schema recovery follows a separate procedure.
 
 References: [GitHub Actions OIDC in Azure](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect) and [Linux VM Run Command](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command).
 
@@ -144,7 +144,7 @@ On 4 December 2026, all 79 tests passed on Ubuntu 24.04 in WSL with PostgreSQL 1
 
 The local Swagger UI is at [http://localhost:8001/docs](http://localhost:8001/docs), with its OpenAPI schema at `/schema`. Use the seeded IDs in the demo workflow to try the endpoints. `/health/live` checks the process. `/health/ready` checks PostgreSQL and reports the running Git revision.
 
-On 5 December 2026, all 88 tests passed against PostgreSQL in WSL. The expanded suite checks the OpenAPI contract, database readiness and cancellation rollback after a write. The competing booking and edit tests continue to use independent PostgreSQL connections.
+On 5 December 2026, all 90 tests passed against PostgreSQL in WSL. The suite checks the OpenAPI contract, read-only doctor and patient discovery, database readiness and cancellation rollback after a write. The competing booking and edit tests use independent PostgreSQL connections.
 
 GitHub Actions checks pull requests against PostgreSQL 17 and smoke-tests the Docker image. The PostgreSQL check is required on `main`. CI also tests that a failed HTTPS probe restores the previous Clinic container.
 
@@ -238,4 +238,4 @@ From a second WSL terminal, run `bash scripts/check-release.sh http://127.0.0.1:
 
 ### Azure deployment workflow
 
-The [Clinic Azure delivery workflow](.github/workflows/deploy.yml) supports a manual OIDC and Run Command preflight on protected `main`. Automatic deployment requires a ready VM and an explicit enable flag. The [deployment guide](docs/deployment.md) lists the current prerequisites and release checks.
+The [Clinic Azure delivery workflow](.github/workflows/deploy.yml) supports a manual OIDC and Run Command preflight on protected `main`. Automatic deployment is enabled. The [deployment guide](docs/deployment.md) records the verified release, VM configuration and rollback checks.
