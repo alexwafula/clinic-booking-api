@@ -25,6 +25,10 @@ curl --fail --silent --show-error --max-time 10 "$base/schema" >/dev/null
 curl --fail --silent --show-error --max-time 10 "$base/docs" >/dev/null
 curl --fail --silent --show-error --max-time 10 \
     "$base/static/drf_spectacular_sidecar/swagger-ui-dist/swagger-ui-bundle.js" >/dev/null
+curl --fail --silent --show-error --max-time 10 "$base/doctors" |
+    python3 -c 'import json, sys; sys.exit(not any(row["id"] == "00000000-0000-4000-8001-000000000001" for row in json.load(sys.stdin)))'
+curl --fail --silent --show-error --max-time 10 "$base/patients" |
+    python3 -c 'import json, sys; sys.exit(not any(row["id"] == "00000000-0000-4000-8002-000000000001" for row in json.load(sys.stdin)))'
 curl --fail --silent --show-error --max-time 10 \
     "$base/doctors/00000000-0000-4000-8001-000000000001/availability?date=2000-01-01" |
     python3 -c 'import json, sys; sys.exit(json.load(sys.stdin).get("slots") != [])'

@@ -53,6 +53,11 @@ class AvailabilitySerializer(serializers.Serializer):
     slots = SlotSerializer(many=True)
 
 
+class DiscoverySerializer(serializers.Serializer):
+    id = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
 class ApiErrorSerializer(serializers.Serializer):
     code = serializers.CharField()
     message = serializers.CharField()

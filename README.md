@@ -71,7 +71,7 @@ Endpoints accept and return JSON. Path IDs are UUIDs. The paths below work witho
 | PATCH /appointments/{id}/reschedule | starts_at, optional expected_version | 200 appointment |
 | GET /patients/{id}/appointments | none | 200 array of future BOOKED appointments, ascending starts_at |
 
-Appointment responses include id, doctor_id, patient_id, starts_at, ends_at, status, cancellation_reason, version and timestamps. Provide read-only doctor and synthetic patient discovery endpoints for reviewers, plus `/docs`, `/schema`, `/health/live` and `/health/ready`. Seed five doctors and synthetic patients with stable identifiers; document those identifiers before submission.
+Appointment responses include id, doctor_id, patient_id, starts_at, ends_at, status, cancellation_reason, version and timestamps. Use read-only `GET /doctors` and `GET /patients` in Swagger to find demo IDs. Both return arrays of `id` and `name` pairs in name order. The application also exposes `/docs`, `/schema`, `/health/live` and `/health/ready`.
 
 #### Appointment timestamps
 
@@ -144,7 +144,7 @@ The local Swagger UI is at [http://localhost:8001/docs](http://localhost:8001/do
 
 On 5 December 2026, all 88 tests passed against PostgreSQL in WSL. The expanded suite checks the OpenAPI contract, database readiness and cancellation rollback after a write. The competing booking and edit tests continue to use independent PostgreSQL connections.
 
-GitHub Actions checks pull requests against PostgreSQL 17 and smoke-tests the Docker image. The PostgreSQL check is required on `main`. Discovery endpoints and the public HTTPS deployment are planned next.
+GitHub Actions checks pull requests against PostgreSQL 17 and smoke-tests the Docker image. The PostgreSQL check is required on `main`. CI also tests that a failed HTTPS probe restores the previous Clinic container.
 
 ## Local development
 

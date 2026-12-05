@@ -8,6 +8,7 @@ from rest_framework.views import APIView, exception_handler
 
 from .booking import book_appointment, cancel_appointment, reschedule_appointment
 from .errors import BookingError
+from .models import Doctor, Patient
 from .queries import available_slots, upcoming_appointments
 from .scheduling import SLOT_DURATION
 from .serializers import (
@@ -17,6 +18,7 @@ from .serializers import (
     AvailabilitySerializer,
     BookingRequestSerializer,
     CancellationRequestSerializer,
+    DiscoverySerializer,
     RescheduleRequestSerializer,
 )
 
@@ -131,6 +133,23 @@ class PatientAppointmentsView(APIView):
     def get(self, request, patient_id):
         patient_id = _validate_id("patient_id", patient_id)
         return Response(AppointmentSerializer(upcoming_appointments(patient_id), many=True).data)
+
+
+class DoctorListView(APIView):
+    @extend_schema(summary="List the demo doctors", responses={200: DiscoverySerializer(many=True)})
+    def get(self, request):
+        doctors = Doctor.objects.order_by("name", "id").values("id", "name")
+        return Response(DiscoverySerializer(doctors, many=True).data)
+
+
+class PatientListView(APIView):
+    @extend_schema(
+        summary="List the synthetic demo patients",
+        responses={200: DiscoverySerializer(many=True)},
+    )
+    def get(self, request):
+        patients = Patient.objects.order_by("name", "id").values("id", "name")
+        return Response(DiscoverySerializer(patients, many=True).data)
 
 
 def api_exception_handler(exc, context):

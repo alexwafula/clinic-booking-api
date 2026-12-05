@@ -90,6 +90,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      packages: read
     env:
       AZURE_CORE_OUTPUT: none
       AZURE_VM_RESOURCE_GROUP: ${{ vars.AZURE_VM_RESOURCE_GROUP }}
@@ -116,15 +117,44 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Deploy the reviewed image digest
+        id: release
+        env:
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_CERTIFICATE: ${{ vars.CLINIC_REGISTRY_CERTIFICATE }}
         run: |
+          cert="$RUNNER_TEMP/clinic-registry.pem"
+          printf '%s' "$REGISTRY_CERTIFICATE" | base64 --decode > "$cert"
+          envelope=$(printf '%s' "$REGISTRY_TOKEN" |
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -recip "$cert" |
+            base64 --wrap=0)
           result=$(az vm run-command invoke --resource-group "$AZURE_VM_RESOURCE_GROUP" \
             --name "$AZURE_VM_NAME" --command-id RunShellScript --scripts @scripts/azure-deploy.sh \
             --parameters "image=ghcr.io/alexwafula/clinic-booking-api@$CLINIC_DIGEST" \
-                         "revision=$REVISION" \
+                         "revision=$REVISION" "registry_user=$GITHUB_ACTOR" \
+                         "registry_envelope=$envelope" \
             --query 'value[].message' --output tsv)
           printf '%s\n' "$result"
           grep -Fxq "CLINIC_DEPLOYED $REVISION" <<< "$result"
       - name: Verify the public API revision, Swagger, and Krafthaus
+        id: public_checks
         run: |
           bash scripts/check-release.sh "$CLINIC_PUBLIC_URL" "$REVISION"
           curl --fail --silent --show-error --location --max-time 10 "$KRAFTHAUS_HEALTH_URL" >/dev/null
+      - name: Finalize the release or restore the previous container
+        if: always() && !cancelled() && steps.release.outcome == 'success'
+        env:
+          PUBLIC_RESULT: ${{ steps.public_checks.outcome }}
+        run: |
+          decision=rollback
+          marker=CLINIC_RELEASE_ROLLED_BACK
+          if [[ "$PUBLIC_RESULT" == success ]]; then
+            decision=commit
+            marker=CLINIC_RELEASE_COMMITTED
+          fi
+          result=$(az vm run-command invoke --resource-group "$AZURE_VM_RESOURCE_GROUP" \
+            --name "$AZURE_VM_NAME" --command-id RunShellScript \
+            --scripts @scripts/azure-release-result.sh \
+            --parameters "decision=$decision" "revision=$REVISION" \
+            --query 'value[].message' --output tsv)
+          printf '%s\n' "$result"
+          grep -Fxq "$marker $REVISION" <<< "$result"

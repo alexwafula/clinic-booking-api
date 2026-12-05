@@ -6,7 +6,9 @@ from appointments.views import (
     AppointmentCreateView,
     AppointmentRescheduleView,
     DoctorAvailabilityView,
+    DoctorListView,
     PatientAppointmentsView,
+    PatientListView,
 )
 from config.health import LivenessView, ReadinessView
 
@@ -16,6 +18,8 @@ urlpatterns = [
     path("health/live", LivenessView.as_view(), name="health-live"),
     path("health/ready", ReadinessView.as_view(), name="health-ready"),
     path("appointments", AppointmentCreateView.as_view(), name="appointment-create"),
+    path("doctors", DoctorListView.as_view(), name="doctor-list"),
+    path("patients", PatientListView.as_view(), name="patient-list"),
     path(
         "doctors/<str:doctor_id>/availability",
         DoctorAvailabilityView.as_view(),
