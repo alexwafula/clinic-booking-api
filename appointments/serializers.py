@@ -53,6 +53,16 @@ class AvailabilitySerializer(serializers.Serializer):
     slots = SlotSerializer(many=True)
 
 
+class ApiErrorSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    message = serializers.CharField()
+    details = serializers.JSONField(required=False)
+
+
+class ApiErrorResponseSerializer(serializers.Serializer):
+    error = ApiErrorSerializer()
+
+
 class ExpectedVersionField(serializers.IntegerField):
     def to_internal_value(self, value):
         if type(value) is not int:

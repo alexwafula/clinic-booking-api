@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!manage.py
+!appointments/
+!appointments/**
+!config/
+!config/**
+**/__pycache__/
+**/*.py[cod]

@@ -20,7 +20,7 @@ These are planned tests. Use a controlled clock for time boundaries and real Pos
 | T13 | 022 | Upcoming BOOKED only, strictly future, chronological order. |
 | T14 | 019,023 | Synthetic demo only; verify documented public-access limitation, no secrets or real patient data. |
 | T15 | 029,036 | 400 malformed input, 404 missing entities, 409 state conflicts; cancelled past appointment returns state conflict. |
-| T16 | Deployment | PR checks run without Azure deploy access. A merge to protected `main` deploys through OIDC and VM Run Command without inbound runner SSH. Two deploy jobs cannot run at once. Confirm the running image digest and public revision match the build, then check HTTPS, schema, seed discovery, readiness and smoke tests. Verify Krafthaus stays operational. |
+| T16 | Deployment | PR checks run without Azure deploy access. A successful `main` check publishes an image. With deployment enabled, GitHub deploys through OIDC and VM Run Command without inbound runner SSH. Two deploy jobs cannot run at once. Confirm the running image digest and public revision match the build, then check HTTPS, schema, seed discovery, readiness and smoke tests. Verify Krafthaus stays operational. |
 
 Additional unit tests: shared time/slot validation, status transitions and error mapping. Verify unexpected integrity errors are not mapped to booking conflicts. Check concurrent requests without expected_version cannot violate invariants even if valid edits overwrite each other.
 

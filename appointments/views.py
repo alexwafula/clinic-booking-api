@@ -1,4 +1,6 @@
 from django.http import JsonResponse
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
@@ -9,6 +11,7 @@ from .errors import BookingError
 from .queries import available_slots, upcoming_appointments
 from .scheduling import SLOT_DURATION
 from .serializers import (
+    ApiErrorResponseSerializer,
     AppointmentSerializer,
     AvailabilityQuerySerializer,
     AvailabilitySerializer,
@@ -26,6 +29,10 @@ BOOKING_ERROR_STATUS = {
     "APPOINTMENT_CANCELLED": status.HTTP_409_CONFLICT,
     "STALE_VERSION": status.HTTP_409_CONFLICT,
 }
+APPOINTMENT_ID = OpenApiParameter(
+    "appointment_id", OpenApiTypes.UUID, OpenApiParameter.PATH, required=True
+)
+ERROR_RESPONSES = dict.fromkeys((400, 404, 409), ApiErrorResponseSerializer)
 
 
 def _validate_id(field, value):
@@ -36,6 +43,11 @@ def _validate_id(field, value):
 
 
 class AppointmentCreateView(APIView):
+    @extend_schema(
+        summary="Book a 30-minute appointment",
+        request=BookingRequestSerializer,
+        responses={201: AppointmentSerializer, **ERROR_RESPONSES},
+    )
     def post(self, request):
         booking = BookingRequestSerializer(data=request.data)
         booking.is_valid(raise_exception=True)
@@ -44,6 +56,18 @@ class AppointmentCreateView(APIView):
 
 
 class DoctorAvailabilityView(APIView):
+    @extend_schema(
+        summary="List free slots on a Nairobi calendar date",
+        parameters=[
+            OpenApiParameter("doctor_id", OpenApiTypes.UUID, OpenApiParameter.PATH, required=True),
+            AvailabilityQuerySerializer,
+        ],
+        responses={
+            200: AvailabilitySerializer,
+            400: ApiErrorResponseSerializer,
+            404: ApiErrorResponseSerializer,
+        },
+    )
     def get(self, request, doctor_id):
         doctor_id = _validate_id("doctor_id", doctor_id)
         query = AvailabilityQuerySerializer(data=request.query_params)
@@ -59,6 +83,12 @@ class DoctorAvailabilityView(APIView):
 
 
 class AppointmentCancelView(APIView):
+    @extend_schema(
+        summary="Cancel a future appointment and release its slot",
+        parameters=[APPOINTMENT_ID],
+        request=CancellationRequestSerializer,
+        responses={200: AppointmentSerializer, **ERROR_RESPONSES},
+    )
     def patch(self, request, appointment_id):
         appointment_id = _validate_id("appointment_id", appointment_id)
         cancellation = CancellationRequestSerializer(data=request.data)
@@ -70,6 +100,12 @@ class AppointmentCancelView(APIView):
 
 
 class AppointmentRescheduleView(APIView):
+    @extend_schema(
+        summary="Move an appointment to another slot with the same doctor",
+        parameters=[APPOINTMENT_ID],
+        request=RescheduleRequestSerializer,
+        responses={200: AppointmentSerializer, **ERROR_RESPONSES},
+    )
     def patch(self, request, appointment_id):
         appointment_id = _validate_id("appointment_id", appointment_id)
         reschedule = RescheduleRequestSerializer(data=request.data)
@@ -81,6 +117,17 @@ class AppointmentRescheduleView(APIView):
 
 
 class PatientAppointmentsView(APIView):
+    @extend_schema(
+        summary="List the patient's upcoming appointments",
+        parameters=[
+            OpenApiParameter("patient_id", OpenApiTypes.UUID, OpenApiParameter.PATH, required=True)
+        ],
+        responses={
+            200: AppointmentSerializer(many=True),
+            400: ApiErrorResponseSerializer,
+            404: ApiErrorResponseSerializer,
+        },
+    )
     def get(self, request, patient_id):
         patient_id = _validate_id("patient_id", patient_id)
         return Response(AppointmentSerializer(upcoming_appointments(patient_id), many=True).data)

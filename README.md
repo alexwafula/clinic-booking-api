@@ -112,7 +112,7 @@ Use HTTPS, environment-based secrets, least-privilege database credentials, non-
 
 ### Deployment and CI/CD plan
 
-The existing Ubuntu 24.04 Azure VM runs Nginx, PostgreSQL 17 and Krafthaus on port 5000. The clinic will use a dedicated database and role on the same PostgreSQL instance, plus its own Nginx hostname and TLS certificate. Production Compose will use Linux host networking so Gunicorn can reach the existing loopback-only PostgreSQL listener. Gunicorn will bind to an unused loopback port, with 8001 as the candidate. Docker and Compose still need to be installed on the VM. Local Compose will use a separate PostgreSQL container on a private network.
+The existing Ubuntu 24.04 Azure VM runs Nginx, PostgreSQL 17 and Krafthaus on port 5000. The clinic will use a dedicated database and role on the same PostgreSQL instance, plus its own Nginx hostname and TLS certificate. The Clinic container uses Linux host networking so Gunicorn can reach the existing loopback-only PostgreSQL listener. Gunicorn binds to port 8001 on loopback. Local Compose runs a separate PostgreSQL container.
 
 ![Pull request checks gate the merge to main. GitHub Actions builds an image, deploys it by digest through Azure OIDC and VM Run Command, and verifies clinic readiness and Krafthaus health.](docs/diagrams/deployment.png)
 
@@ -140,7 +140,11 @@ The implementation uses Django REST Framework and PostgreSQL 17. The migrations 
 
 On 4 December 2026, all 79 tests passed on Ubuntu 24.04 in WSL with PostgreSQL 17. These include the original 20 booking tests and coverage for slot generation, stale versions, rollback and concurrent changes. Django checks, migration consistency and Ruff also passed. An HTTP smoke test from Windows confirmed the booking appeared in upcoming appointments, a stale cancellation returned `409`, and a successful cancellation released the slot.
 
-Discovery endpoints, OpenAPI, health checks, CI and deployment are planned next.
+The local Swagger UI is at [http://localhost:8001/docs](http://localhost:8001/docs), with its OpenAPI schema at `/schema`. Use the seeded IDs in the demo workflow to try the endpoints. `/health/live` checks the process. `/health/ready` checks PostgreSQL and reports the running Git revision.
+
+On 5 December 2026, all 88 tests passed against PostgreSQL in WSL. The expanded suite checks the OpenAPI contract, database readiness and cancellation rollback after a write. The competing booking and edit tests continue to use independent PostgreSQL connections.
+
+GitHub Actions checks pull requests against PostgreSQL 17 and smoke-tests the Docker image. Discovery endpoints and the public HTTPS deployment are planned next.
 
 ## Local development
 
@@ -207,8 +211,29 @@ Run these from the project folder with the Python environment active and Postgre
 ```bash
 python manage.py check
 python manage.py makemigrations --check --dry-run
+python manage.py spectacular --validate --fail-on-warn --file /tmp/clinic-openapi.yml
+python manage.py collectstatic --noinput
 python -m pytest
 python -m ruff check .
 ```
 
 The test runner creates a separate temporary PostgreSQL database. The local database role needs permission to create that test database, which the Compose defaults provide.
+
+### Build and run the release image locally
+
+Run these in WSL with the Compose PostgreSQL database migrated and seeded. Stop the Django development server if it is using port 8001. The release image runs Gunicorn as a non-root user on loopback and uses the host network to reach PostgreSQL.
+
+```bash
+revision=$(git rev-parse HEAD)
+sudo docker build --build-arg "VCS_REF=$revision" -t clinic-booking-api:local .
+sudo docker run --rm --network host \
+  -e DJANGO_SECRET_KEY=local-container-demo-only \
+  -e POSTGRES_PASSWORD=clinic-local-only \
+  clinic-booking-api:local
+```
+
+From a second WSL terminal, run `bash scripts/check-release.sh http://127.0.0.1:8001 "$(git rev-parse HEAD)"` to check readiness, revision, Swagger assets and a seeded doctor.
+
+### Azure deployment workflow
+
+The [Clinic Azure delivery workflow](.github/workflows/deploy.yml) supports a manual preflight on `main`. Preflight signs in with GitHub OIDC and uses Action Run Command to report Docker, the Clinic environment file, the listener port and GHCR connectivity. Keep automatic deployment disabled until the shared VM is ready. The [deployment guide](docs/deployment.md) lists the VM prerequisites and release checks.

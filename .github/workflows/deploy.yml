@@ -1,0 +1,123 @@
+name: Clinic Azure delivery
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Clinic CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: clinic-azure-production
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: clinic-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CORE_OUTPUT: none
+      AZURE_VM_RESOURCE_GROUP: ${{ vars.AZURE_VM_RESOURCE_GROUP }}
+      AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify the VM command channel and deployment prerequisites
+        run: |
+          result=$(az vm run-command invoke --resource-group "$AZURE_VM_RESOURCE_GROUP" \
+            --name "$AZURE_VM_NAME" --command-id RunShellScript \
+            --scripts @scripts/azure-preflight.sh --query 'value[].message' --output tsv)
+          printf '%s\n' "$result"
+          grep -Fxq CLINIC_PREFLIGHT_COMPLETE <<< "$result"
+
+  image:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        id: build
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/alexwafula/clinic-booking-api:${{ github.event.workflow_run.head_sha }}
+          build-args: VCS_REF=${{ github.event.workflow_run.head_sha }}
+
+  deploy:
+    needs: image
+    if: vars.CLINIC_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: clinic-production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CORE_OUTPUT: none
+      AZURE_VM_RESOURCE_GROUP: ${{ vars.AZURE_VM_RESOURCE_GROUP }}
+      AZURE_VM_NAME: ${{ vars.AZURE_VM_NAME }}
+      CLINIC_PUBLIC_URL: ${{ vars.CLINIC_PUBLIC_URL }}
+      KRAFTHAUS_HEALTH_URL: ${{ vars.KRAFTHAUS_HEALTH_URL }}
+      CLINIC_DIGEST: ${{ needs.image.outputs.digest }}
+      REVISION: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Check deployment targets and the current Krafthaus response
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')" = "$REVISION"
+          [[ "$CLINIC_PUBLIC_URL" == https://* && "$KRAFTHAUS_HEALTH_URL" == https://* ]]
+          curl --fail --silent --show-error --location --max-time 10 "$KRAFTHAUS_HEALTH_URL" >/dev/null
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy the reviewed image digest
+        run: |
+          result=$(az vm run-command invoke --resource-group "$AZURE_VM_RESOURCE_GROUP" \
+            --name "$AZURE_VM_NAME" --command-id RunShellScript --scripts @scripts/azure-deploy.sh \
+            --parameters "image=ghcr.io/alexwafula/clinic-booking-api@$CLINIC_DIGEST" \
+                         "revision=$REVISION" \
+            --query 'value[].message' --output tsv)
+          printf '%s\n' "$result"
+          grep -Fxq "CLINIC_DEPLOYED $REVISION" <<< "$result"
+      - name: Verify the public API revision, Swagger, and Krafthaus
+        run: |
+          bash scripts/check-release.sh "$CLINIC_PUBLIC_URL" "$REVISION"
+          curl --fail --silent --show-error --location --max-time 10 "$KRAFTHAUS_HEALTH_URL" >/dev/null
