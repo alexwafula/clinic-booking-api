@@ -32,6 +32,16 @@ AI implemented date-based availability, cancellation, rescheduling and the upcom
 
 Verification on Ubuntu 24.04 in WSL with PostgreSQL 17 passed all 79 tests, including the original 20. The concurrency tests covered competing cancellations, cancellation racing a reschedule and booking racing a reschedule. Django and Ruff passed and Django detected no migration changes. In a Windows HTTP smoke test, the synthetic booking appeared in the upcoming list, a reschedule advanced its version, a stale cancellation returned `409`, and a valid cancellation removed it from the list and released its slot.
 
+## Entry 021 — Verification and delivery (5 December 2026)
+
+The user scoped this session to tests, Swagger, Docker, GitHub Actions and Azure OIDC with VM Run Command. AI added an OpenAPI contract, Swagger UI with bundled assets, and health checks. It built a non-root Gunicorn image and configured a PostgreSQL-backed CI job.
+
+The expanded suite passed all 88 cases locally against PostgreSQL. An injected failure after saving a cancellation verified that PostgreSQL rolled back its status, reason and version. Schema validation, Django, migration consistency and Ruff also passed. The first local test run found the WSL database service was down. Starting the local Compose service resolved the connection errors.
+
+The first GitHub run caught an executable-file mismatch that WSL did not expose. `manage.py` had a shebang, but Git stored it without the executable bit. The fix records the executable mode in Git, keeping Ruff's Linux check active.
+
+AI verified that the Azure VM agent was ready and configured a managed identity federated to the main-only GitHub production environment. GitHub rejected branch protection on the private repository under the current plan. The identity was restricted to VM reads for OIDC verification. The automatic release requires branch protection, and the Azure operator can test Run Command separately.
+
 ## Reflection evidence still needed
 
 - Record AI use during deployment and reflection.

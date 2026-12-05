@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+base=${1%/}
+revision=$2
+
+ready() {
+    curl --fail --silent --max-time 5 "$base/health/ready" |
+        python3 -c 'import json, sys; data = json.load(sys.stdin); sys.exit(data.get("revision") != sys.argv[1] or data.get("status") != "ok")' "$revision"
+}
+
+for attempt in {1..12}; do
+    if ready 2>/dev/null; then
+        break
+    fi
+    if [[ $attempt == 12 ]]; then
+        echo "Clinic revision $revision did not become ready." >&2
+        exit 1
+    fi
+    sleep 2
+done
+
+curl --fail --silent --show-error --max-time 10 "$base/health/live" >/dev/null
+curl --fail --silent --show-error --max-time 10 "$base/schema" >/dev/null
+curl --fail --silent --show-error --max-time 10 "$base/docs" >/dev/null
+curl --fail --silent --show-error --max-time 10 \
+    "$base/static/drf_spectacular_sidecar/swagger-ui-dist/swagger-ui-bundle.js" >/dev/null
+curl --fail --silent --show-error --max-time 10 \
+    "$base/doctors/00000000-0000-4000-8001-000000000001/availability?date=2000-01-01" |
+    python3 -c 'import json, sys; sys.exit(json.load(sys.stdin).get("slots") != [])'
+echo "Clinic HTTP checks passed for revision $revision."

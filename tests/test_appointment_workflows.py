@@ -9,6 +9,7 @@ from django.core.management import call_command
 from django.db import connection, connections
 from rest_framework.test import APIClient
 
+from appointments.booking import cancel_appointment
 from appointments.management.commands.seed_demo import demo_id
 from appointments.models import Appointment
 
@@ -182,6 +183,23 @@ def test_cancellation_trims_reason_releases_slot_and_rejects_repeat(client, appo
     assert rebook.status_code == 201
     assert rebook.json()["id"] != str(appointment.pk)
     assert Appointment.objects.count() == 2
+
+
+def test_cancel_rolls_back_if_an_error_occurs_after_the_update(appointment, monkeypatch):
+    save = Appointment.save
+
+    def save_then_fail(instance, *args, **kwargs):
+        save(instance, *args, **kwargs)
+        raise RuntimeError("simulated failure after write")
+
+    monkeypatch.setattr(Appointment, "save", save_then_fail)
+    with pytest.raises(RuntimeError, match="failure after write"):
+        cancel_appointment(appointment_id=appointment.pk, reason="Change", expected_version=1)
+
+    appointment.refresh_from_db()
+    assert appointment.status == Appointment.Status.BOOKED
+    assert appointment.cancellation_reason is None
+    assert appointment.version == 1
 
 
 @pytest.mark.parametrize("reason", ["", " \n ", "x" * 501, None, 12])
