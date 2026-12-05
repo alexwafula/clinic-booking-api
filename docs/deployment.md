@@ -14,7 +14,7 @@ Successful `main` CI builds and publishes the image to GHCR. Automatic deploymen
 
 - Install Docker Engine on the VM. Use the existing PostgreSQL service on `127.0.0.1:5432` with a dedicated `clinic` database and a dedicated `clinic` login that can migrate that database.
 - Create the root-owned `/etc/clinic-booking-api/clinic.env` with mode `0600`. Set `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS` and `POSTGRES_PASSWORD` for Clinic. Keep the file on the VM.
-- Authenticate Docker as root to pull the private `ghcr.io/alexwafula/clinic-booking-api` package with a package-read credential. GitHub Actions uses its own job token to publish.
+- Generate a root-owned registry transport key and certificate in `/etc/clinic-booking-api`. Set `CLINIC_REGISTRY_CERTIFICATE` to the base64-encoded public certificate in the GitHub environment. The deploy job encrypts its temporary package-read token with that certificate and sends the envelope through Run Command. The VM decrypts it and pulls the image using a temporary Docker login.
 - Configure a Clinic hostname, TLS and its own Nginx route to `http://127.0.0.1:8001`. Set the upstream `Host` and overwrite `X-Forwarded-Proto` with the Nginx request scheme. The container listens on loopback with Linux host networking.
 - Set `CLINIC_PUBLIC_URL` and `KRAFTHAUS_HEALTH_URL` in `clinic-production`. Both must be HTTPS URLs. Use a Krafthaus URL that confirms the web service responds without writing data.
 
