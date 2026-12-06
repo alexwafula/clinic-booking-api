@@ -12,7 +12,7 @@ The four core appointment operations and both bonuses are deployed on Azure and 
 
 A small clinic with five doctors needs an API for booking appointments. Patients can see a doctor's available 30-minute slots, book one, cancel with a reason or move to another slot with the same doctor.
 
-The first release covers the four required operations and both bonuses: upcoming patient appointments and a one-hour booking lead time. PostgreSQL prevents a doctor or patient from holding two active appointments at the same time. Clients can pass the appointment version to detect stale edits. Reviewers use Swagger UI and synthetic patients. Registration, production authentication, a custom frontend, clinical records, payments, reminders and leave management are outside this assessment's scope.
+The first release covers the four required operations and both bonuses: upcoming patient appointments and a one-hour booking lead time. PostgreSQL prevents a doctor or patient from holding two active appointments at the same time. Clients can pass the appointment version to detect stale edits. Reviewers use Swagger UI and synthetic patients. Registration, patient-level authorization, a custom frontend, clinical records, payments, reminders and leave management are outside this assessment's scope.
 
 ### Key decisions
 
@@ -63,7 +63,7 @@ Foreign keys protect referenced doctors and patients from deletion. Database che
 
 ### API contract
 
-Endpoints accept and return JSON. Path IDs are UUIDs. The paths below work without trailing slashes. The availability query uses a Nairobi calendar date in `YYYY-MM-DD`. Response timestamps use ISO 8601 in UTC.
+Swagger documents the endpoints under `/api/v1`. Prefix the paths in the table with `/api/v1` for new clients. The original paths still work for existing clients and match the assessment. Both sets accept and return JSON without trailing slashes. Path IDs are UUIDs. Availability takes a Nairobi calendar date in `YYYY-MM-DD`, and response timestamps use ISO 8601 in UTC.
 
 | Method and path | Input | Success |
 |---|---|---|
@@ -71,9 +71,11 @@ Endpoints accept and return JSON. Path IDs are UUIDs. The paths below work witho
 | GET /doctors/{id}/availability | date query parameter | 200 doctor_id, date, slots (starts_at, ends_at) |
 | PATCH /appointments/{id}/cancel | reason, optional expected_version | 200 appointment |
 | PATCH /appointments/{id}/reschedule | starts_at, optional expected_version | 200 appointment |
-| GET /patients/{id}/appointments | none | 200 array of future BOOKED appointments, ascending starts_at |
+| GET /patients/{id}/appointments | optional doctor_id and ordering query parameters | 200 array of future BOOKED appointments, ascending starts_at by default |
 
-Appointment responses include id, doctor_id, patient_id, starts_at, ends_at, status, cancellation_reason, version and timestamps. Use read-only `GET /doctors` and `GET /patients` in Swagger to find demo IDs. Both return arrays of `id` and `name` pairs in name order. The application also exposes `/docs`, `/schema`, `/health/live` and `/health/ready`.
+Use read-only `GET /api/v1/doctors` and `GET /api/v1/patients` in Swagger to find demo IDs. Both return `id` and `name` pairs in name order by default. Use `id=<uuid>` for an exact match, `search=acacia` for a case-insensitive name match, and `ordering=name`, `-name`, `id` or `-id` to sort. Filters can be combined.
+
+Upcoming appointments are sorted by `starts_at` by default. Supply `doctor_id=<uuid>` to filter by doctor and `ordering=-starts_at` to reverse the order. Unmatched filters return an empty array. Invalid query values return `400` with field details.
 
 #### Appointment timestamps
 
@@ -91,7 +93,9 @@ These examples assume a working period and an available slot with enough lead ti
 
 #### Errors
 
-Errors use `{"error":{"code":"SLOT_ALREADY_BOOKED","message":"The selected slot is no longer available."}}` with optional field details. HTTP 400 covers malformed input and time/business validation; 404 unknown entities; 409 occupied slots, patient overlap, cancelled state or stale version; 405 unsupported method; 500 unexpected errors; 503 failed readiness. If throttling is enabled, use 429. Validate input shape first, then existence, state, version, time rules and conflicts. For a cancelled past appointment, cancellation state takes precedence over time rules. Constraint races may report either applicable conflict when both constraints fail.
+Errors include a stable `error.code`, a human-readable `error.message` and an `error.hint` explaining how to recover. Invalid fields are identified in `error.details`. For example, if another request takes the slot, `409 SLOT_ALREADY_BOOKED` tells you to refresh availability and choose a different slot.
+
+HTTP `400` covers malformed input and invalid time rules. `401` covers missing or invalid tokens when required. `404` identifies unknown entities, `405` identifies unsupported methods, and `429` includes a `Retry-After` header. Report the `X-Request-ID` response header if you need help with a failure. For a cancelled past appointment, cancellation state takes precedence over time rules. If a concurrent booking violates both uniqueness constraints, either conflict code can apply. After `409 STALE_VERSION`, fetch the current appointment version before retrying the edit.
 
 Cancellation and rescheduling accept an optional positive integer `expected_version`. A stale version returns `409 STALE_VERSION`. A cancelled appointment returns `409 APPOINTMENT_CANCELLED`. An appointment at or after its start returns `400 APPOINTMENT_ALREADY_STARTED` when it passes the state and version checks. Cancellation trims the reason and requires 1–500 characters.
 
@@ -110,7 +114,13 @@ The fixed 30-minute grid makes equality of start times sufficient to detect over
 
 Use pytest and real PostgreSQL. Concurrency tests use `pytest.mark.django_db(transaction=True)`, independent connections and a thread barrier with a timeout. Test reschedule rollback separately against a slot that is already occupied, then reread both rows to check that their state was preserved. Use a controlled clock for the booking boundaries. See the [test matrix](docs/test-matrix.md) for the expected results and the CI checks.
 
-Use HTTPS, environment-based secrets, least-privilege database credentials, non-root container execution, DEBUG disabled and sanitized errors/logs. UUIDs reduce predictable enumeration but do not authorize access. The public demo contains synthetic data only and does not establish patient ownership; do not use it for real healthcare data. Production would require authentication, authorization, audit controls and a privacy/security review. Log request IDs, status and duration without request bodies or patient data. Liveness checks process health; readiness checks database connectivity.
+The synthetic demo allows anonymous use by default. Set `CLINIC_REQUIRE_AUTHENTICATION=1` to require a provisioned DRF token on business endpoints. Clients send `Authorization: Token <token>` over HTTPS. Provision a separate Django user and token for each reviewer with `manage.py shell` and `manage.py drf_create_token <username>`. The same credential works in Swagger’s **Authorize** dialog with the `Token` prefix. Docs and health endpoints stay public. Tokens grant access to synthetic records across the demo. Patient-level authorization and audit controls would be required for real healthcare data.
+
+Business endpoints share configurable limits across their versioned and original paths. The defaults are 120 reads and 30 writes per minute per authenticated user or anonymous IP. Set `CLINIC_READ_RATE` and `CLINIC_WRITE_RATE` to override them. A file-based cache shares state across the workers of one container. Concurrent requests can overshoot these application limits. [DRF throttling](https://www.django-rest-framework.org/api-guide/throttling/)
+
+Swagger is served on the API origin. For a separate browser frontend, set `CLINIC_CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins with scheme, host and port where applicable. Allowed origins can read `X-Request-ID` and `Retry-After`. Cookie credentials are disabled.
+
+Each API response carries a server-generated `X-Request-ID`. Application logs record that ID, the route template, method, status and latency. Look up a reported ID in `docker logs --since 30m clinic-booking-api`, or check `/api/v1/health/live` for process health and `/api/v1/health/ready` for PostgreSQL connectivity and the running revision.
 
 ### Deployment and CI/CD
 
@@ -128,7 +138,7 @@ References: [GitHub Actions OIDC in Azure](https://learn.microsoft.com/en-us/azu
 
 ### Growth and trade-offs
 
-Start with one stateless application service and a relational database. Measure latency, throughput and errors before scaling. Additional application replicas can share PostgreSQL behind a load balancer; connection limits, indexing and backups must be reviewed as traffic grows. Future extensions include schedule exceptions, variable durations, authentication, audit history, idempotency keys and notifications (transactional outbox if needed). No cache, message broker or microservices are required for the initial workload.
+Start with one application service and a relational database. Measure latency, throughput and errors before scaling. Additional replicas can share PostgreSQL behind a load balancer and would need a shared cache for consistent throttling. Future extensions include schedule exceptions, variable durations, patient-level authorization, audit history, idempotency keys and notifications.
 
 ## Implementation status
 
@@ -142,9 +152,9 @@ The implementation uses Django REST Framework and PostgreSQL 17. The migrations 
 
 On 4 December 2026, all 79 tests passed on Ubuntu 24.04 in WSL with PostgreSQL 17. These include the original 20 booking tests and coverage for slot generation, stale versions, rollback and concurrent changes. Django checks, migration consistency and Ruff also passed. An HTTP smoke test from Windows confirmed the booking appeared in upcoming appointments, a stale cancellation returned `409`, and a successful cancellation released the slot.
 
-The local Swagger UI is at [http://localhost:8001/docs](http://localhost:8001/docs), with its OpenAPI schema at `/schema`. Use the seeded IDs in the demo workflow to try the endpoints. `/health/live` checks the process. `/health/ready` checks PostgreSQL and reports the running Git revision.
+Local Swagger shows serializer-backed request and response examples. For a live booking request, use a future slot returned by availability and the seeded IDs in the demo workflow. For an edit, use the appointment ID and version returned by the last successful operation. [Local Swagger UI](http://localhost:8001/api/v1/docs) · [Local OpenAPI schema](http://localhost:8001/api/v1/schema)
 
-On 5 December 2026, all 90 tests passed against PostgreSQL in WSL. The suite checks the OpenAPI contract, read-only doctor and patient discovery, database readiness and cancellation rollback after a write. The competing booking and edit tests use independent PostgreSQL connections.
+On 6 December 2026, all 96 tests passed against PostgreSQL in WSL. The suite covers the OpenAPI contract, the original and versioned routes, token authentication, throttling, CORS, request IDs, discovery queries and rollback. Competing booking and edit tests use independent PostgreSQL connections.
 
 GitHub Actions checks pull requests against PostgreSQL 17 and smoke-tests the Docker image. The PostgreSQL check is required on `main`. CI also tests that a failed HTTPS probe restores the previous Clinic container.
 
@@ -179,7 +189,7 @@ The API is reachable from Windows at `http://localhost:8001`. The Compose databa
 Open a second Ubuntu terminal while the server is running. The seed command prints the IDs for all five doctors and three demo patients. This example uses Dr. Acacia and Demo Patient A.
 
 ```bash
-base_url=http://127.0.0.1:8001
+base_url=http://127.0.0.1:8001/api/v1
 doctor_id=00000000-0000-4000-8001-000000000001
 patient_id=00000000-0000-4000-8002-000000000001
 day=$(TZ=Africa/Nairobi date -d 'next Monday' +%F)

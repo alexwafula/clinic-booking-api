@@ -137,6 +137,8 @@ jobs:
           grep -Fxq "CLINIC_DEPLOYED $REVISION" <<< "$result"
       - name: Verify the public API revision, Swagger, and Krafthaus
         id: public_checks
+        env:
+          CLINIC_SMOKE_TOKEN: ${{ secrets.CLINIC_SMOKE_TOKEN }}
         run: |
           bash scripts/check-release.sh "$CLINIC_PUBLIC_URL" "$REVISION"
           curl --fail --silent --show-error --location --max-time 10 "$KRAFTHAUS_HEALTH_URL" >/dev/null
