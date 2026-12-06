@@ -46,8 +46,13 @@ def available_slots(doctor_id: UUID, day: date) -> list[datetime]:
     return [starts_at for starts_at in candidates if starts_at not in occupied]
 
 
-def upcoming_appointments(patient_id: UUID) -> QuerySet[Appointment]:
+def upcoming_appointments(
+    patient_id: UUID, doctor_id: UUID | None = None, ordering: str = "starts_at"
+) -> QuerySet[Appointment]:
     require_patient(patient_id)
-    return Appointment.objects.filter(
+    appointments = Appointment.objects.filter(
         patient_id=patient_id, status=Appointment.Status.BOOKED, starts_at__gt=now()
-    ).order_by("starts_at")
+    )
+    if doctor_id is not None:
+        appointments = appointments.filter(doctor_id=doctor_id)
+    return appointments.order_by(ordering)

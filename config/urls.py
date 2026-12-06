@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from appointments.views import (
@@ -12,9 +12,7 @@ from appointments.views import (
 )
 from config.health import LivenessView, ReadinessView
 
-urlpatterns = [
-    path("schema", SpectacularAPIView.as_view(), name="schema"),
-    path("docs", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
+clinic_urls = [
     path("health/live", LivenessView.as_view(), name="health-live"),
     path("health/ready", ReadinessView.as_view(), name="health-ready"),
     path("appointments", AppointmentCreateView.as_view(), name="appointment-create"),
@@ -40,5 +38,17 @@ urlpatterns = [
         PatientAppointmentsView.as_view(),
         name="patient-appointments",
     ),
+]
+
+schema_view = SpectacularAPIView.as_view()
+swagger_view = SpectacularSwaggerView.as_view(url_name="schema")
+
+urlpatterns = [
+    path("api/v1/schema", schema_view, name="schema"),
+    path("api/v1/docs", swagger_view, name="swagger-ui"),
+    path("api/v1/", include((clinic_urls, "clinic"), namespace="v1")),
+    path("schema", schema_view, name="legacy-schema"),
+    path("docs", swagger_view, name="legacy-swagger-ui"),
+    *clinic_urls,
 ]
 handler500 = "appointments.views.server_error"

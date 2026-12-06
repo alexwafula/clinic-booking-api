@@ -7,6 +7,25 @@ from rest_framework import serializers
 from .models import Appointment
 
 
+class DiscoveryQuerySerializer(serializers.Serializer):
+    id = serializers.UUIDField(required=False, help_text="Return the record with this UUID.")
+    search = serializers.CharField(
+        max_length=100,
+        required=False,
+        help_text="Case-insensitive partial name search.",
+    )
+    ordering = serializers.ChoiceField(
+        choices=["name", "-name", "id", "-id"],
+        default="name",
+        help_text="Use a leading minus for descending order.",
+    )
+
+
+class UpcomingQuerySerializer(serializers.Serializer):
+    doctor_id = serializers.UUIDField(required=False)
+    ordering = serializers.ChoiceField(choices=["starts_at", "-starts_at"], default="starts_at")
+
+
 class OffsetDateTimeField(serializers.DateTimeField):
     def to_internal_value(self, value):
         try:
@@ -61,6 +80,7 @@ class DiscoverySerializer(serializers.Serializer):
 class ApiErrorSerializer(serializers.Serializer):
     code = serializers.CharField()
     message = serializers.CharField()
+    hint = serializers.CharField()
     details = serializers.JSONField(required=False)
 
 

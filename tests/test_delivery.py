@@ -31,25 +31,33 @@ def test_seed_accepts_touching_periods_and_rejects_overlap():
 
 def test_openapi_describes_the_public_booking_workflow():
     client = APIClient()
-    response = client.get("/schema", HTTP_ACCEPT="application/vnd.oai.openapi+json")
+    response = client.get("/api/v1/schema", HTTP_ACCEPT="application/vnd.oai.openapi+json")
     assert response.status_code == 200
+    legacy = client.get("/schema", HTTP_ACCEPT="application/vnd.oai.openapi+json")
+    assert legacy.json() == response.json()
     paths = response.json()["paths"]
     assert set(paths) == {
-        "/appointments",
-        "/appointments/{appointment_id}/cancel",
-        "/appointments/{appointment_id}/reschedule",
-        "/doctors",
-        "/doctors/{doctor_id}/availability",
-        "/patients",
-        "/patients/{patient_id}/appointments",
-        "/health/live",
-        "/health/ready",
+        "/api/v1/appointments",
+        "/api/v1/appointments/{appointment_id}/cancel",
+        "/api/v1/appointments/{appointment_id}/reschedule",
+        "/api/v1/doctors",
+        "/api/v1/doctors/{doctor_id}/availability",
+        "/api/v1/patients",
+        "/api/v1/patients/{patient_id}/appointments",
+        "/api/v1/health/live",
+        "/api/v1/health/ready",
     }
-    assert "409" in paths["/appointments/{appointment_id}/reschedule"]["patch"]["responses"]
-    assert "503" in paths["/health/ready"]["get"]["responses"]
-    docs = client.get("/docs")
-    assert docs.status_code == 200
-    assert b"swagger-ui-bundle.js" in docs.content
+    booking = paths["/api/v1/appointments"]["post"]
+    assert booking["requestBody"]["content"]["application/json"]["examples"]
+    rate_limit = booking["responses"]["429"]
+    assert {"X-Request-ID", "Retry-After"} <= rate_limit["headers"].keys()
+    assert "409" in paths["/api/v1/appointments/{appointment_id}/reschedule"]["patch"]["responses"]
+    assert "503" in paths["/api/v1/health/ready"]["get"]["responses"]
+    for path in ("/api/v1/docs", "/docs"):
+        docs = client.get(path)
+        assert docs.status_code == 200
+        assert b"swagger-ui-bundle.js" in docs.content
+        assert b"/api/v1/schema" in docs.content
 
 
 @pytest.mark.django_db

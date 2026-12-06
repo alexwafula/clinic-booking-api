@@ -38,6 +38,7 @@ class ReadinessView(APIView):
                     "error": {
                         "code": "DATABASE_UNAVAILABLE",
                         "message": "The database is unavailable.",
+                        "hint": "Retry shortly. If it persists, report the X-Request-ID.",
                     }
                 },
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,

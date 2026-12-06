@@ -26,4 +26,6 @@ GitHub publishes the tested revision and passes the exact image digest to Action
 
 The workflow checks the public revision, Swagger, doctor and patient discovery, and a seeded doctor's availability. It then checks Krafthaus. Until these checks pass, the stopped previous Clinic container remains available. If verification fails, Run Command removes the new container, restores the previous one and checks its local readiness. A failed first release removes the failed container. Database migrations remain applied. A cancelled workflow may require an operator to finalize the pending release using `scripts/azure-release-result.sh`.
 
+The v1 release smoke tests use `/api/v1` for Swagger and the business endpoints. If the VM environment requires authentication, set `CLINIC_SMOKE_TOKEN` as a secret in the protected GitHub `clinic-production` environment before deploying. The default reviewer demo uses anonymous requests. The VM’s single Nginx proxy is the trusted hop for IP-based limits (`CLINIC_NUM_PROXIES=1`).
+
 References [Azure OIDC](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect) and [Action Run Command](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command).
