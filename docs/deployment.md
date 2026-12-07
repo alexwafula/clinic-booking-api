@@ -29,3 +29,25 @@ The workflow checks the public revision, Swagger, doctor and patient discovery, 
 The v1 release smoke tests use `/api/v1` for Swagger and the business endpoints. If the VM environment requires authentication, set `CLINIC_SMOKE_TOKEN` as a secret in the protected GitHub `clinic-production` environment before deploying. The default reviewer demo uses anonymous requests. The VM’s single Nginx proxy is the trusted hop for IP-based limits (`CLINIC_NUM_PROXIES=1`).
 
 References [Azure OIDC](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect) and [Action Run Command](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command).
+
+## API access and observability
+
+- Set `CLINIC_REQUIRE_AUTHENTICATION=1` to require a provisioned token on business endpoints. Create a separate Django user for each reviewer and run `python manage.py drf_create_token <username>`. In Swagger’s **Authorize** dialog enter `Token <token>` and share credentials privately. Tokens grant access to the shared synthetic records. Real patient records would require patient-level authorization and audit controls.
+- Set `CLINIC_READ_RATE` and `CLINIC_WRITE_RATE` to override `120/min` and `30/min`. The file-based cache shares throttle state between workers in one container.
+- Set `CLINIC_CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins, including the scheme and any port. Swagger is served on the API origin. Allowed cross-origin clients can read `X-Request-ID` and `Retry-After`.
+- Use `/api/v1/health/live` for process health and `/api/v1/health/ready` for database connectivity and the running revision. Search `docker logs --since 30m clinic-booking-api` for the reported `X-Request-ID`. Structured log entries record the request method, route template, status, and latency.
+
+## Test the release image locally
+
+Run this on Linux or WSL after completing the README setup, migrations, and seeding. Stop the local development server first to free port 8001. The release image uses Linux host networking to reach PostgreSQL on loopback.
+
+```bash
+revision=$(git rev-parse HEAD)
+docker build --build-arg "VCS_REF=$revision" -t clinic-booking-api:local .
+docker run --rm --network host \
+  -e DJANGO_SECRET_KEY=local-container-demo-only \
+  -e POSTGRES_PASSWORD=clinic-local-only \
+  clinic-booking-api:local
+```
+
+From a second terminal in the project directory, run `bash scripts/check-release.sh http://127.0.0.1:8001 "$(git rev-parse HEAD)"` to check the revision, Swagger assets, and seeded records.

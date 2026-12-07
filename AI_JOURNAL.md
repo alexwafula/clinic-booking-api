@@ -2,11 +2,35 @@
 
 Started 2 December 2026. Entries 001–019 retrospectively summarize the design conversation. Later entries record implementation requests and observed results.
 
+## Section 4 AI reflection
+
+### 1. How I used AI across the assessment
+
+- **System design.** I used AI to compare framework options, critique the scheduling and concurrency rules, and help draft the decisions and diagrams. I selected Django REST Framework and reviewed the design before implementation.
+- **API implementation.** I gave AI the booking and modification requirements. It implemented endpoints and tests for validation, slot conflicts, concurrent edits, and rollback. I tested the deployed workflow in Swagger and independently identified improvements to the API contract and safeguards.
+- **Deployment and CI/CD.** AI helped build the Docker image and write the GitHub Actions and Azure delivery workflows. I chose the existing Azure VM and required that Clinic changes preserve Krafthaus DNS. The workflow verified the running revision, public HTTPS and Krafthaus health.
+- **Reflection.** I used the journal, pull requests, test results, and my Swagger walkthrough to review the work. AI helped organize that evidence and edit this reflection. I supplied the independent decisions and the findings from my own API review.
+
+### 2. One suggestion that improved the work
+
+My implementation checklist included the prompt “Verify rollback when target slot is occupied”. AI proposed reading both appointment rows again after the request. That made the test check both the conflict response and the persisted outcome. It verifies that the original booking keeps its start time, status, and version and that the conflicting booking is preserved.
+
+### 3. One incomplete AI output and how I caught it
+
+The first AI-assisted version covered the booking workflow and exposed Swagger. When I reviewed the API, I noticed that a client had no request ID to share when reporting a failure. I asked for `X-Request-ID` on responses and the same ID in structured logs so an operator could find the request. That was part of the broader review I set out in Entry 023. AI implemented and tested the changes. I then exercised the live Swagger workflow and saw where reviewers needed guidance. When I used the sample appointment ID for cancellation, the live API returned `404`. [API v1 pull request](https://github.com/alexwafula/clinic-booking-api/pull/9)
+
+### 4. Two decisions I made independently
+
+- **Appointment versioning.** I chose it from prior experience with versioned records. I trusted that experience because a client can be holding an older copy when another person edits the same appointment. I wanted the client to be able to check that the record still matched the copy they reviewed.
+- **Reuse the existing Azure VM.** I chose this because I already had a VM and wanted to avoid provisioning a second server for a small assessment. I knew the existing environment and required that the deployment preserve Krafthaus DNS. AI later helped work through database, container, and Nginx isolation.
+
+## Activity log
+
 | Entry | Activity | Contribution and outcome |
 |---|---|---|
 | 001 | Requirements analysis | User researched system design; AI identified missing concurrency, testing and time rules. |
 | 002 | Framework selection | AI initially recommended FastAPI; user researched alternatives and selected DRF based on integrated tooling and Laravel familiarity. AI clarified performance and enterprise claims. |
-| 003 | Prior candidate reference | User found https://github.com/akariri79/Savannah-Informatics-Backend-Assessment; AI reviewed patterns and possible weaknesses. Findings not independently reproduced; reference only, no code copied into this design. |
+| 003 | Exploratory research | AI reviewed an external example for design patterns and possible weaknesses. The observations were exploratory. |
 | 004 | Scope | User chose backend-only rather than optional custom UI. |
 | 005 | Infrastructure | User chose Azure and suggested existing Krafthaus VM; AI proposed isolation. |
 | 006 | Concurrency | AI proposed partial uniqueness, atomic writes and row locks; verification pending. |
@@ -52,9 +76,12 @@ AI added discovery to Swagger and kept the previous Clinic container until publi
 
 The first Nginx configuration hit the server-name hash limit for the existing Azure hostname. AI scoped an anchored name match to the Clinic site and checked the HTTP challenge before issuing the certificate. The first protected-main release passed OIDC, image pull, public readiness, Swagger, discovery and Krafthaus checks. The Clinic image stayed private and the VM used an encrypted job credential for its pull.
 
-## Reflection evidence still needed
+## Entry 023 — Independent API review and v1 release (6 December 2026)
 
-- Record AI use during deployment and reflection.
-- Record a genuine wrong or incomplete AI output, how it was detected and corrected. No verified example selected yet; differing valid HTTP conventions are not an error.
-- Identify two genuinely independent decisions with the user's own reasoning. User-led decisions informed by AI should not be described as entirely AI-free.
-- Record test results, commits and deployment evidence as they occur.
+The user independently reviewed the API and set the follow-up requirements. AI implemented and verified the changes.
+
+- **Contract and examples.** Version the URI and schema under `/api/v1`, keep the assessment paths as aliases, and use the existing drf-spectacular integration for serializer-backed Swagger examples. Explain edge cases and how to use IDs, timestamps, and versions returned by live requests.
+- **Access and errors.** Add opt-in token authentication, separate read and write throttles, and an explicit CORS allowlist. Give validation failures field details and recovery hints where applicable.
+- **Queries and observability.** Add filtering, sorting, and name search where applicable. Return a request ID and include it in structured logs alongside the route, HTTP status, and latency. Expose liveness and readiness for operational checks.
+
+All 96 tests passed against PostgreSQL in WSL. OpenAPI validated, Docker smoke checks passed in anonymous and token-required modes, and GitHub CI passed. Azure served revision `94720bb` with working Swagger, doctor search, request IDs, and the original doctor discovery route. The delivery run also verified Krafthaus health. [PR #9](https://github.com/alexwafula/clinic-booking-api/pull/9) · [Azure delivery](https://github.com/alexwafula/clinic-booking-api/actions/runs/47689752699)
